@@ -17,6 +17,7 @@
   const finalScoreEl = document.getElementById("finalScore");
   const bestPrecisionEl = document.getElementById("bestPrecision");
   const startBtn = document.getElementById("startBtn");
+  const muteBtn = document.getElementById("muteBtn");
   const loadingBox = document.getElementById("loadingBox");
   const loadingBar = document.getElementById("loadingBar");
   const loadingPercent = document.getElementById("loadingPercent");
@@ -64,6 +65,7 @@
   const state = {
     running: false,
     paused: false,
+    muted: false,
     dpr: 1,
     level: 1,
     levelProgress: 0,
@@ -92,6 +94,68 @@
     pointerTargetX: null,
     lastTime: 0,
   };
+
+  let audioCtx = null;
+
+  function ensureAudio() {
+    if (!audioCtx) {
+      const AudioCtx = window.AudioContext || window.webkitAudioContext;
+      if (AudioCtx) audioCtx = new AudioCtx();
+    }
+    if (audioCtx && audioCtx.state === "suspended" && !state.paused && !state.muted) {
+      audioCtx.resume();
+    }
+  }
+
+  function playSound(type) {
+    if (state.muted || state.paused) return;
+    ensureAudio();
+    if (!audioCtx) return;
+
+    const now = audioCtx.currentTime;
+    const osc = audioCtx.createOscillator();
+    const gain = audioCtx.createGain();
+    osc.connect(gain);
+    gain.connect(audioCtx.destination);
+
+    if (type === "correct") {
+      osc.type = "triangle";
+      osc.frequency.setValueAtTime(523.25, now);
+      osc.frequency.setValueAtTime(659.25, now + 0.08);
+      gain.gain.setValueAtTime(0.14, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.24);
+      osc.start(now);
+      osc.stop(now + 0.24);
+    } else if (type === "wrong") {
+      osc.type = "sawtooth";
+      osc.frequency.setValueAtTime(200, now);
+      osc.frequency.linearRampToValueAtTime(125, now + 0.22);
+      gain.gain.setValueAtTime(0.12, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.24);
+      osc.start(now);
+      osc.stop(now + 0.24);
+    } else if (type === "collect") {
+      osc.type = "sine";
+      osc.frequency.setValueAtTime(740, now);
+      osc.frequency.setValueAtTime(987.77, now + 0.06);
+      gain.gain.setValueAtTime(0.12, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.18);
+      osc.start(now);
+      osc.stop(now + 0.18);
+    }
+  }
+
+  function toggleMute() {
+    state.muted = !state.muted;
+    muteBtn.textContent = state.muted ? "🔇" : "🔊";
+    if (audioCtx) {
+      if (state.muted) {
+        audioCtx.suspend();
+      } else if (!state.paused) {
+        audioCtx.resume();
+      }
+    }
+  }
 
   function resize() {
     state.dpr = Math.min(window.devicePixelRatio || 1, 2);
@@ -124,6 +188,7 @@
   }
 
   function startGame() {
+    ensureAudio();
     state.running = true;
     state.level = 1;
     state.levelProgress = 0;
@@ -193,6 +258,7 @@
       state.status = "PERFECT";
       state.feedbackText = `PERFECT! ${name} Sorted +${points}`;
       state.feedbackColor = "#34d399";
+      playSound("correct");
     } else if (diffMm <= toleranceMm) {
       state.streak += 1;
       state.levelProgress += 1;
@@ -201,6 +267,7 @@
       state.status = "SORTED";
       state.feedbackText = `WITHIN TOLERANCE +${points}`;
       state.feedbackColor = "#38bdf8";
+      playSound("correct");
     } else {
       state.streak = 0;
       state.lives = Math.max(0, state.lives - 1);
@@ -208,6 +275,7 @@
       const hint = measuredMm < targetMm ? "TOO NARROW" : "TOO WIDE";
       state.feedbackText = `${hint} (-1 ♥)`;
       state.feedbackColor = "#f87171";
+      playSound("wrong");
       if (state.lives <= 0) {
         state.feedbackAlpha = 1;
         endGame("Out of lives.");
@@ -306,6 +374,7 @@
         const reward = 50;
         state.score += reward;
         updateHUD();
+        playSound("collect");
         collectEffects.push({ x: c.x, y: c.y, alpha: 1, ringR: 12, text: `+${reward}` });
         spawnCompass();
       }
@@ -795,6 +864,9 @@
         state.keys.left = false;
         state.keys.right = false;
         state.pointerActive = false;
+        if (audioCtx) audioCtx.suspend();
+      } else if (audioCtx && !state.muted) {
+        audioCtx.resume();
       }
       state.status = state.paused ? "PAUSED" : "CALIBRATING";
       updateHUD();
@@ -816,6 +888,7 @@
       state.keys.right = false;
       state.pointerActive = false;
       state.status = "PAUSED";
+      if (audioCtx) audioCtx.suspend();
       updateHUD();
     }
   });
@@ -873,6 +946,7 @@
   });
 
   startBtn.addEventListener("click", startGame);
+  muteBtn.addEventListener("click", toggleMute);
 
   function runLoadingSequence() {
     let progress = 0;

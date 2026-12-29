@@ -125,6 +125,19 @@ body {
   color: var(--accent);
 }
 
+.hud-mute-btn {
+  width: auto;
+  padding: 6px 12px;
+  font-size: 1rem;
+  line-height: 1;
+  border-radius: 999px;
+  background: rgba(56, 189, 248, 0.16);
+  color: var(--text-primary);
+  border: 1px solid rgba(56, 189, 248, 0.35);
+  box-shadow: none;
+  pointer-events: auto;
+}
+
 .overlay {
   position: absolute;
   inset: 0;

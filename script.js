@@ -2,9 +2,14 @@
   const canvas = document.getElementById("gameCanvas");
   const ctx = canvas.getContext("2d");
 
+  const levelEl = document.getElementById("levelValue");
   const scoreEl = document.getElementById("scoreValue");
   const streakEl = document.getElementById("streakValue");
   const timeEl = document.getElementById("timeValue");
+  const livesEl = document.getElementById("livesValue");
+  const progressTextEl = document.getElementById("progressText");
+  const progressBarEl = document.getElementById("progressBar");
+  const statusEl = document.getElementById("statusValue");
   const overlay = document.getElementById("overlay");
   const overlayTitle = document.getElementById("overlayTitle");
   const overlaySubtitle = document.getElementById("overlaySubtitle");
@@ -33,9 +38,15 @@
   const state = {
     running: false,
     dpr: 1,
+    level: 1,
+    levelProgress: 0,
+    levelGoal: 5,
     score: 0,
     streak: 0,
+    lives: 3,
+    maxLives: 3,
     timeLeft: 60,
+    status: "STANDBY",
     bestPrecision: 0,
     caliperRadius: 90,
     targetRadius: 110,
@@ -65,9 +76,14 @@
 
   function startGame() {
     state.running = true;
+    state.level = 1;
+    state.levelProgress = 0;
+    state.levelGoal = 5;
     state.score = 0;
     state.streak = 0;
+    state.lives = state.maxLives;
     state.timeLeft = 60;
+    state.status = "CALIBRATING";
     state.bestPrecision = 0;
     state.caliperRadius = 90;
     state.feedbackAlpha = 0;
@@ -77,10 +93,12 @@
     state.lastTime = performance.now();
   }
 
-  function endGame() {
+  function endGame(reason = "Session ended.") {
     state.running = false;
+    state.status = "COMPLETE";
+    updateHUD();
     overlayTitle.textContent = "CALIBRATION COMPLETE";
-    overlaySubtitle.textContent = "Your coastal lighthouse optics session has ended.";
+    overlaySubtitle.textContent = `${reason} Reached Level ${state.level}.`;
     finalScoreEl.textContent = String(state.score);
     bestPrecisionEl.textContent = `${state.bestPrecision.toFixed(1)}%`;
     finalStats.classList.remove("hidden");
@@ -89,9 +107,14 @@
   }
 
   function updateHUD() {
+    levelEl.textContent = String(state.level);
     scoreEl.textContent = String(state.score);
     streakEl.textContent = `${state.streak}x`;
     timeEl.textContent = `${Math.ceil(state.timeLeft)}s`;
+    livesEl.textContent = "♥".repeat(state.lives) + "♡".repeat(Math.max(0, state.maxLives - state.lives));
+    progressTextEl.textContent = `${state.levelProgress}/${state.levelGoal}`;
+    progressBarEl.style.width = `${(state.levelProgress / state.levelGoal) * 100}%`;
+    statusEl.textContent = state.status;
   }
 
   function lockMeasurement() {
@@ -107,20 +130,40 @@
 
     if (errorRatio <= 0.035) {
       state.streak += 1;
-      const points = 100 + state.streak * 25;
+      state.levelProgress += 1;
+      const points = 100 + state.streak * 25 + state.level * 15;
       state.score += points;
+      state.status = "PERFECT";
       state.feedbackText = `PERFECT! +${points}`;
       state.feedbackColor = "#34d399";
     } else if (errorRatio <= 0.1) {
       state.streak += 1;
-      const points = 50 + state.streak * 10;
+      state.levelProgress += 1;
+      const points = 50 + state.streak * 10 + state.level * 10;
       state.score += points;
+      state.status = "GOOD";
       state.feedbackText = `GOOD +${points}`;
       state.feedbackColor = "#38bdf8";
     } else {
       state.streak = 0;
-      state.feedbackText = "MISS";
+      state.lives = Math.max(0, state.lives - 1);
+      state.status = "MISS";
+      state.feedbackText = "MISS (-1 ♥)";
       state.feedbackColor = "#f87171";
+      if (state.lives <= 0) {
+        state.feedbackAlpha = 1;
+        endGame("Out of lives.");
+        return;
+      }
+    }
+
+    if (state.levelProgress >= state.levelGoal) {
+      state.level += 1;
+      state.levelProgress = 0;
+      state.timeLeft = Math.min(90, state.timeLeft + 10);
+      state.status = `LEVEL ${state.level}`;
+      state.feedbackText = `LEVEL ${state.level}! +10s`;
+      state.feedbackColor = "#facc15";
     }
 
     state.feedbackAlpha = 1;

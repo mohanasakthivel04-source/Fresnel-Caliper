@@ -13,6 +13,10 @@
 
       <header id="hud" class="hud">
         <div class="hud-item">
+          <span class="hud-label">LEVEL</span>
+          <span id="levelValue" class="hud-value">1</span>
+        </div>
+        <div class="hud-item">
           <span class="hud-label">SCORE</span>
           <span id="scoreValue" class="hud-value">0</span>
         </div>
@@ -23,6 +27,20 @@
         <div class="hud-item">
           <span class="hud-label">TIME</span>
           <span id="timeValue" class="hud-value">60s</span>
+        </div>
+        <div class="hud-item">
+          <span class="hud-label">LIVES</span>
+          <span id="livesValue" class="hud-value hud-lives">♥♥♥</span>
+        </div>
+        <div class="hud-item hud-progress-item">
+          <span class="hud-label">PROGRESS <span id="progressText">0/5</span></span>
+          <div class="hud-progress-track">
+            <div id="progressBar" class="hud-progress-bar"></div>
+          </div>
+        </div>
+        <div class="hud-item">
+          <span class="hud-label">STATUS</span>
+          <span id="statusValue" class="hud-value hud-status">STANDBY</span>
         </div>
       </header>
 

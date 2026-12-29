@@ -46,6 +46,12 @@
     maxX: 390,
   };
 
+  const PRISM_PARTS = [
+    { name: "Crown Prism", targetMm: 50.0, toleranceMm: 2.5, color: "#38bdf8", sides: 3 },
+    { name: "Flint Wedge", targetMm: 75.0, toleranceMm: 2.5, color: "#facc15", sides: 4 },
+    { name: "Quartz Block", targetMm: 100.0, toleranceMm: 2.5, color: "#a78bfa", sides: 6 },
+  ];
+  const PX_PER_MM = 2; // 1 mm = 2 px
   const clouds = [
     { x: 180, y: 115, scale: 1.1, speed: 12 },
     { x: 560, y: 82, scale: 0.85, speed: 8.5 },
@@ -69,8 +75,12 @@
     timeLeft: 60,
     status: "STANDBY",
     bestPrecision: 0,
-    caliperRadius: 90,
-    targetRadius: 110,
+    caliperLeftX: CALIPER_CX - 70,
+    caliperRightX: CALIPER_CX + 70,
+    activeNode: null, // "left" | "right" | null
+    prismIndex: 0,
+    currentPrism: PRISM_PARTS[0],
+    prismSlideX: 0,
     targetPulse: 0,
     envTime: 0,
     beamAngle: -0.18,
@@ -91,9 +101,9 @@
   }
 
   function spawnTarget() {
-    const minR = 42;
-    const maxR = 190;
-    state.targetRadius = minR + Math.random() * (maxR - minR);
+    state.currentPrism = PRISM_PARTS[state.prismIndex % PRISM_PARTS.length];
+    state.prismIndex += 1;
+    state.prismSlideX = 180;
     state.targetPulse = 0;
   }
 
@@ -124,7 +134,10 @@
     state.timeLeft = 60;
     state.status = "CALIBRATING";
     state.bestPrecision = 0;
-    state.caliperRadius = 90;
+    state.caliperLeftX = CALIPER_CX - 70;
+    state.caliperRightX = CALIPER_CX + 70;
+    state.activeNode = null;
+    state.prismIndex = 0;
     state.feedbackAlpha = 0;
     compasses.length = 0;
     collectEffects.length = 0;
@@ -162,35 +175,38 @@
   function lockMeasurement() {
     if (!state.running) return;
 
-    const diff = Math.abs(state.caliperRadius - state.targetRadius);
-    const errorRatio = diff / state.targetRadius;
-    const precision = Math.max(0, (1 - errorRatio) * 100);
+    const measuredPx = state.caliperRightX - state.caliperLeftX;
+    const measuredMm = measuredPx / PX_PER_MM;
+    const { targetMm, toleranceMm, name } = state.currentPrism;
+    const diffMm = Math.abs(measuredMm - targetMm);
+    const precision = Math.max(0, (1 - diffMm / targetMm) * 100);
 
     if (precision > state.bestPrecision) {
       state.bestPrecision = precision;
     }
 
-    if (errorRatio <= 0.035) {
+    if (diffMm <= 0.8) {
       state.streak += 1;
       state.levelProgress += 1;
-      const points = 100 + state.streak * 25 + state.level * 15;
+      const points = 120 + state.streak * 25 + state.level * 15;
       state.score += points;
       state.status = "PERFECT";
-      state.feedbackText = `PERFECT! +${points}`;
+      state.feedbackText = `PERFECT! ${name} Sorted +${points}`;
       state.feedbackColor = "#34d399";
-    } else if (errorRatio <= 0.1) {
+    } else if (diffMm <= toleranceMm) {
       state.streak += 1;
       state.levelProgress += 1;
-      const points = 50 + state.streak * 10 + state.level * 10;
+      const points = 70 + state.streak * 10 + state.level * 10;
       state.score += points;
-      state.status = "GOOD";
-      state.feedbackText = `GOOD +${points}`;
+      state.status = "SORTED";
+      state.feedbackText = `WITHIN TOLERANCE +${points}`;
       state.feedbackColor = "#38bdf8";
     } else {
       state.streak = 0;
       state.lives = Math.max(0, state.lives - 1);
-      state.status = "MISS";
-      state.feedbackText = "MISS (-1 ♥)";
+      state.status = "OUT OF SPEC";
+      const hint = measuredMm < targetMm ? "TOO NARROW" : "TOO WIDE";
+      state.feedbackText = `${hint} (-1 ♥)`;
       state.feedbackColor = "#f87171";
       if (state.lives <= 0) {
         state.feedbackAlpha = 1;
@@ -233,11 +249,23 @@
       return;
     }
 
-    const adjustSpeed = 220;
-    if (state.keys.left) state.caliperRadius -= adjustSpeed * dt;
-    if (state.keys.right) state.caliperRadius += adjustSpeed * dt;
+    const adjustSpeed = 140;
+    if (state.keys.left) {
+      state.caliperLeftX += adjustSpeed * dt;
+      state.caliperRightX -= adjustSpeed * dt;
+    }
+    if (state.keys.right) {
+      state.caliperLeftX -= adjustSpeed * dt;
+      state.caliperRightX += adjustSpeed * dt;
+    }
 
-    state.caliperRadius = Math.max(24, Math.min(220, state.caliperRadius));
+    // Clamp two-node Vernier Caliper jaws
+    state.caliperLeftX = Math.max(CALIPER_CX - 180, Math.min(CALIPER_CX - 16, state.caliperLeftX));
+    state.caliperRightX = Math.min(CALIPER_CX + 180, Math.max(CALIPER_CX + 16, state.caliperRightX));
+
+    if (state.prismSlideX > 0) {
+      state.prismSlideX = Math.max(0, state.prismSlideX - 420 * dt);
+    }
 
     // Explorer movement & animation (clamped inside playable coastal headland)
     explorer.vx = 0;
@@ -454,58 +482,117 @@
   }
 
   function drawCaliperGameplay() {
-    // Target Fresnel rings
-    const pulse = Math.sin(state.targetPulse) * 2.5;
-    for (let i = 0; i < 4; i++) {
-      const r = Math.max(6, state.targetRadius - i * 16 + pulse);
-      ctx.beginPath();
-      ctx.arc(CALIPER_CX, CALIPER_CY, r, 0, Math.PI * 2);
-      ctx.strokeStyle =
-        i === 0
-          ? "rgba(250, 204, 21, 0.95)"
-          : `rgba(250, 204, 21, ${0.38 - i * 0.08})`;
-      ctx.lineWidth = i === 0 ? 3.5 : 1.5;
-      ctx.stroke();
-    }
+    const prism = state.currentPrism;
+    const targetPx = prism.targetMm * PX_PER_MM;
+    const halfW = targetPx / 2;
+    const px = CALIPER_CX + state.prismSlideX;
+    const py = CALIPER_CY;
 
-    // Caliper jaws
-    const jawLeft = CALIPER_CX - state.caliperRadius;
-    const jawRight = CALIPER_CX + state.caliperRadius;
-    const jawHeight = 84;
+    // Incoming prism part
+    ctx.save();
+    ctx.translate(px, py);
+    ctx.fillStyle = `${prism.color}26`;
+    ctx.strokeStyle = prism.color;
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    if (prism.sides === 3) {
+      ctx.moveTo(0, -44);
+      ctx.lineTo(halfW, 34);
+      ctx.lineTo(-halfW, 34);
+    } else if (prism.sides === 4) {
+      ctx.rect(-halfW, -32, targetPx, 64);
+    } else {
+      ctx.moveTo(-halfW, 0);
+      ctx.lineTo(-halfW * 0.55, -36);
+      ctx.lineTo(halfW * 0.55, -36);
+      ctx.lineTo(halfW, 0);
+      ctx.lineTo(halfW * 0.55, 36);
+      ctx.lineTo(-halfW * 0.55, 36);
+    }
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    ctx.restore();
+
+    // Target part label & tolerance guide
+    ctx.fillStyle = "rgba(248, 250, 252, 0.92)";
+    ctx.font = "700 15px system-ui, sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillText(
+      `${prism.name}  •  Target: ${prism.targetMm.toFixed(1)} mm (±${prism.toleranceMm.toFixed(1)} mm)`,
+      CALIPER_CX,
+      CALIPER_CY - 82
+    );
+
+    // Vernier Caliper main scale beam
+    const beamY = CALIPER_CY + 58;
+    ctx.fillStyle = "rgba(15, 23, 42, 0.85)";
+    ctx.strokeStyle = "rgba(56, 189, 248, 0.45)";
+    ctx.lineWidth = 1.5;
+    ctx.fillRect(CALIPER_CX - 190, beamY - 10, 380, 20);
+    ctx.strokeRect(CALIPER_CX - 190, beamY - 10, 380, 20);
+
+    // Vernier scale ticks
+    ctx.strokeStyle = "rgba(148, 163, 184, 0.55)";
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    for (let tx = CALIPER_CX - 180; tx <= CALIPER_CX + 180; tx += 10) {
+      const h = (tx - CALIPER_CX) % 20 === 0 ? 9 : 5;
+      ctx.moveTo(tx, beamY - 10);
+      ctx.lineTo(tx, beamY - 10 + h);
+    }
+    ctx.stroke();
+
+    // Two adjustable Vernier Caliper jaws
+    const jawLeft = state.caliperLeftX;
+    const jawRight = state.caliperRightX;
+    const jawTop = CALIPER_CY - 52;
+    const jawBottom = beamY + 12;
 
     ctx.strokeStyle = "#38bdf8";
     ctx.lineWidth = 3.5;
     ctx.beginPath();
-    ctx.moveTo(jawLeft + 16, CALIPER_CY - jawHeight / 2);
-    ctx.lineTo(jawLeft, CALIPER_CY - jawHeight / 2);
-    ctx.lineTo(jawLeft, CALIPER_CY + jawHeight / 2);
-    ctx.lineTo(jawLeft + 16, CALIPER_CY + jawHeight / 2);
+    ctx.moveTo(jawLeft + 12, jawTop);
+    ctx.lineTo(jawLeft, jawTop);
+    ctx.lineTo(jawLeft, jawBottom);
 
-    ctx.moveTo(jawRight - 16, CALIPER_CY - jawHeight / 2);
-    ctx.lineTo(jawRight, CALIPER_CY - jawHeight / 2);
-    ctx.lineTo(jawRight, CALIPER_CY + jawHeight / 2);
-    ctx.lineTo(jawRight - 16, CALIPER_CY + jawHeight / 2);
+    ctx.moveTo(jawRight - 12, jawTop);
+    ctx.lineTo(jawRight, jawTop);
+    ctx.lineTo(jawRight, jawBottom);
     ctx.stroke();
 
-    // Measurement axis & readout
-    ctx.strokeStyle = "rgba(56, 189, 248, 0.35)";
-    ctx.lineWidth = 1.2;
-    ctx.beginPath();
-    ctx.moveTo(jawLeft, CALIPER_CY);
-    ctx.lineTo(jawRight, CALIPER_CY);
-    ctx.stroke();
+    // Draggable node handles
+    for (const [node, nx] of [
+      ["left", jawLeft],
+      ["right", jawRight],
+    ]) {
+      const isSelected = state.activeNode === node;
+      ctx.fillStyle = isSelected ? "#facc15" : "#38bdf8";
+      ctx.beginPath();
+      ctx.arc(nx, beamY, isSelected ? 9 : 7, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = "#060d18";
+      ctx.lineWidth = 2;
+      ctx.stroke();
+    }
 
-    ctx.fillStyle = "rgba(248, 250, 252, 0.85)";
-    ctx.font = "600 15px system-ui, sans-serif";
-    ctx.textAlign = "center";
-    ctx.fillText(`Ø ${(state.caliperRadius * 2).toFixed(0)} px`, CALIPER_CX, CALIPER_CY + jawHeight / 2 + 26);
+    // Live Vernier measurement readout
+    const measuredMm = (jawRight - jawLeft) / PX_PER_MM;
+    const inSpec = Math.abs(measuredMm - prism.targetMm) <= prism.toleranceMm;
+    ctx.fillStyle = inSpec ? "#34d399" : "#f8fafc";
+    ctx.font = "700 15px system-ui, sans-serif";
+    ctx.fillText(
+      `Measured: ${measuredMm.toFixed(1)} mm  [Drag nodes or A/D • Space/Click to Sort]`,
+      CALIPER_CX,
+      beamY + 34
+    );
 
     if (state.feedbackAlpha > 0) {
       ctx.save();
       ctx.globalAlpha = state.feedbackAlpha;
       ctx.fillStyle = state.feedbackColor;
-      ctx.font = "700 24px system-ui, sans-serif";
-      ctx.fillText(state.feedbackText, CALIPER_CX, CALIPER_CY - jawHeight / 2 - 28);
+      ctx.font = "700 22px system-ui, sans-serif";
+      ctx.fillText(state.feedbackText, CALIPER_CX, CALIPER_CY - 112);
       ctx.restore();
     }
   }
@@ -692,9 +779,11 @@
   canvas.addEventListener("pointermove", (e) => {
     if (!state.running || state.paused) return;
     const { x } = getLogicalCoords(e);
-    const dist = Math.abs(x - CALIPER_CX);
-    state.caliperRadius = Math.max(24, Math.min(220, dist));
-    if (state.pointerActive) {
+    if (state.activeNode === "left") {
+      state.caliperLeftX = Math.max(CALIPER_CX - 180, Math.min(CALIPER_CX - 16, x));
+    } else if (state.activeNode === "right") {
+      state.caliperRightX = Math.min(CALIPER_CX + 180, Math.max(CALIPER_CX + 16, x));
+    } else if (state.pointerActive) {
       state.pointerTargetX = Math.max(explorer.minX, Math.min(explorer.maxX, x));
     }
   });
@@ -703,7 +792,13 @@
     if (!state.running || state.paused) return;
     state.pointerActive = true;
     const { x, y } = getLogicalCoords(e);
-    if (x <= explorer.maxX + 30 && y >= 400) {
+    const beamY = CALIPER_CY + 58;
+
+    if (Math.hypot(x - state.caliperLeftX, y - beamY) <= 22) {
+      state.activeNode = "left";
+    } else if (Math.hypot(x - state.caliperRightX, y - beamY) <= 22) {
+      state.activeNode = "right";
+    } else if (x <= explorer.maxX + 30 && y >= 400) {
       state.pointerTargetX = Math.max(explorer.minX, Math.min(explorer.maxX, x));
     } else {
       lockMeasurement();
@@ -712,10 +807,12 @@
 
   window.addEventListener("pointerup", () => {
     state.pointerActive = false;
+    state.activeNode = null;
   });
 
   window.addEventListener("pointercancel", () => {
     state.pointerActive = false;
+    state.activeNode = null;
   });
 
   startBtn.addEventListener("click", startGame);

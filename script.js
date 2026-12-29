@@ -52,6 +52,9 @@
     { x: 960, y: 138, scale: 1.25, speed: 10 },
   ];
 
+  const compasses = [];
+  const collectEffects = [];
+
   const state = {
     running: false,
     paused: false,
@@ -94,6 +97,22 @@
     state.targetPulse = 0;
   }
 
+  function spawnCompass() {
+    const minX = explorer.minX + 20;
+    const maxX = explorer.maxX - 20;
+    let x = minX + Math.random() * (maxX - minX);
+    if (Math.abs(x - explorer.x) < 55) {
+      x = explorer.x < (minX + maxX) / 2 ? maxX - 20 : minX + 20;
+    }
+    compasses.push({
+      x,
+      y: 452,
+      radius: 13,
+      collected: false,
+      bobPhase: Math.random() * Math.PI * 2,
+    });
+  }
+
   function startGame() {
     state.running = true;
     state.level = 1;
@@ -107,6 +126,9 @@
     state.bestPrecision = 0;
     state.caliperRadius = 90;
     state.feedbackAlpha = 0;
+    compasses.length = 0;
+    collectEffects.length = 0;
+    spawnCompass();
     spawnTarget();
     updateHUD();
     overlay.classList.add("hidden");
@@ -242,6 +264,31 @@
       explorer.walkCycle += dt * 10;
     } else {
       explorer.walkCycle = 0;
+    }
+
+    // Compass collision detection (prevent duplicate collection)
+    for (let i = compasses.length - 1; i >= 0; i--) {
+      const c = compasses[i];
+      if (c.collected) continue;
+      const dx = explorer.x - c.x;
+      const dy = (explorer.y - 20) - c.y;
+      if (Math.hypot(dx, dy) <= c.radius + 16) {
+        c.collected = true;
+        compasses.splice(i, 1);
+        const reward = 50;
+        state.score += reward;
+        updateHUD();
+        collectEffects.push({ x: c.x, y: c.y, alpha: 1, ringR: 12, text: `+${reward}` });
+        spawnCompass();
+      }
+    }
+
+    for (let i = collectEffects.length - 1; i >= 0; i--) {
+      const fx = collectEffects[i];
+      fx.y -= 28 * dt;
+      fx.ringR += 42 * dt;
+      fx.alpha -= 1.6 * dt;
+      if (fx.alpha <= 0) collectEffects.splice(i, 1);
     }
     state.targetPulse += dt * 3;
 
@@ -518,9 +565,71 @@
     ctx.restore();
   }
 
+  function drawCompasses() {
+    for (const c of compasses) {
+      if (c.collected) continue;
+      const bobY = c.y + Math.sin(state.envTime * 3.2 + c.bobPhase) * 3.5;
+
+      ctx.save();
+      ctx.translate(c.x, bobY);
+
+      // Outer glow
+      ctx.fillStyle = "rgba(250, 204, 21, 0.22)";
+      ctx.beginPath();
+      ctx.arc(0, 0, c.radius + 5, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Compass body
+      ctx.fillStyle = "#0f172a";
+      ctx.strokeStyle = "#facc15";
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      ctx.arc(0, 0, c.radius, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      // Compass needle
+      ctx.fillStyle = "#f87171";
+      ctx.beginPath();
+      ctx.moveTo(0, -8);
+      ctx.lineTo(3, 0);
+      ctx.lineTo(-3, 0);
+      ctx.closePath();
+      ctx.fill();
+
+      ctx.fillStyle = "#38bdf8";
+      ctx.beginPath();
+      ctx.moveTo(0, 8);
+      ctx.lineTo(3, 0);
+      ctx.lineTo(-3, 0);
+      ctx.closePath();
+      ctx.fill();
+
+      ctx.restore();
+    }
+
+    // Collection animations
+    for (const fx of collectEffects) {
+      ctx.save();
+      ctx.globalAlpha = Math.max(0, fx.alpha);
+      ctx.strokeStyle = "#facc15";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(fx.x, fx.y, fx.ringR, 0, Math.PI * 2);
+      ctx.stroke();
+
+      ctx.fillStyle = "#34d399";
+      ctx.font = "700 16px system-ui, sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText(fx.text, fx.x, fx.y - 12);
+      ctx.restore();
+    }
+  }
+
   function draw() {
     ctx.clearRect(0, 0, LOGICAL_WIDTH, LOGICAL_HEIGHT);
     drawCoastalScene();
+    drawCompasses();
     drawExplorer();
     drawCaliperGameplay();
   }

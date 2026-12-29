@@ -35,8 +35,15 @@
     phase: i * 0.7,
   }));
 
+  const clouds = [
+    { x: 180, y: 115, scale: 1.1, speed: 12 },
+    { x: 560, y: 82, scale: 0.85, speed: 8.5 },
+    { x: 960, y: 138, scale: 1.25, speed: 10 },
+  ];
+
   const state = {
     running: false,
+    paused: false,
     dpr: 1,
     level: 1,
     levelProgress: 0,
@@ -51,7 +58,7 @@
     caliperRadius: 90,
     targetRadius: 110,
     targetPulse: 0,
-    waveTime: 0,
+    envTime: 0,
     beamAngle: -0.18,
     feedbackText: "",
     feedbackAlpha: 0,
@@ -172,8 +179,15 @@
   }
 
   function update(dt) {
-    state.waveTime += dt;
-    state.beamAngle = Math.sin(state.waveTime * 0.55) * 0.22 - 0.06;
+    if (state.paused) return;
+
+    state.envTime += dt;
+    state.beamAngle = Math.sin(state.envTime * 0.55) * 0.22 - 0.06;
+
+    for (const c of clouds) {
+      c.x += c.speed * dt;
+      if (c.x - 140 > LOGICAL_WIDTH) c.x = -140;
+    }
 
     if (!state.running) return;
 
@@ -209,11 +223,42 @@
 
     // Stars
     for (const s of stars) {
-      const twinkle = 0.45 + 0.45 * Math.sin(state.waveTime * 1.8 + s.phase);
+      const twinkle = 0.45 + 0.45 * Math.sin(state.envTime * 1.8 + s.phase);
       ctx.fillStyle = `rgba(226, 232, 240, ${twinkle.toFixed(2)})`;
       ctx.beginPath();
       ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2);
       ctx.fill();
+    }
+
+    // Moon & halo
+    const moonX = 1060;
+    const moonY = 125;
+    const moonGlow = ctx.createRadialGradient(moonX, moonY, 16, moonX, moonY, 115);
+    moonGlow.addColorStop(0, "rgba(241, 245, 249, 0.32)");
+    moonGlow.addColorStop(1, "rgba(241, 245, 249, 0)");
+    ctx.fillStyle = moonGlow;
+    ctx.beginPath();
+    ctx.arc(moonX, moonY, 115, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.fillStyle = "#f8fafc";
+    ctx.beginPath();
+    ctx.arc(moonX, moonY, 28, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Moving coastal clouds
+    for (const c of clouds) {
+      ctx.save();
+      ctx.translate(c.x, c.y);
+      ctx.scale(c.scale, c.scale);
+      ctx.fillStyle = "rgba(148, 163, 184, 0.14)";
+      ctx.beginPath();
+      ctx.arc(0, 0, 32, 0, Math.PI * 2);
+      ctx.arc(34, -8, 26, 0, Math.PI * 2);
+      ctx.arc(66, 2, 22, 0, Math.PI * 2);
+      ctx.arc(-32, 4, 22, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
     }
 
     // Ocean
@@ -223,13 +268,26 @@
     ctx.fillStyle = seaGrad;
     ctx.fillRect(0, 480, LOGICAL_WIDTH, LOGICAL_HEIGHT - 480);
 
+    // Moon & beacon water reflections
+    for (let i = 0; i < 14; i++) {
+      const ry = 492 + i * 16;
+      const shimmer = Math.sin(state.envTime * 2.4 + i * 0.9) * 10;
+      const rw = Math.max(12, 54 - i * 2.5);
+      ctx.fillStyle = `rgba(226, 232, 240, ${0.18 - i * 0.01})`;
+      ctx.fillRect(moonX - rw / 2 + shimmer, ry, rw, 3);
+
+      const beaconRefX = 520 + Math.sin(state.beamAngle) * 380 + shimmer * 0.7;
+      ctx.fillStyle = `rgba(250, 204, 21, ${0.14 - i * 0.008})`;
+      ctx.fillRect(beaconRefX - rw * 0.8, ry + 4, rw * 1.6, 2.5);
+    }
+
     // Animated ocean swells
     for (let row = 0; row < 4; row++) {
       const baseY = 505 + row * 48;
       ctx.beginPath();
       ctx.moveTo(0, baseY);
       for (let x = 0; x <= LOGICAL_WIDTH; x += 32) {
-        const y = baseY + Math.sin(x * 0.012 + state.waveTime * (1.2 + row * 0.25) + row) * (4 + row * 1.5);
+        const y = baseY + Math.sin(x * 0.012 + state.envTime * (1.2 + row * 0.25) + row) * (4 + row * 1.5);
         ctx.lineTo(x, y);
       }
       ctx.strokeStyle = `rgba(56, 189, 248, ${0.18 - row * 0.03})`;
@@ -382,11 +440,26 @@
   window.addEventListener("resize", resize);
 
   window.addEventListener("keydown", (e) => {
+    if ((e.code === "KeyP" || e.code === "Escape") && state.running) {
+      state.paused = !state.paused;
+      state.status = state.paused ? "PAUSED" : "CALIBRATING";
+      updateHUD();
+      return;
+    }
+    if (state.paused) return;
     if (e.code === "ArrowLeft" || e.code === "KeyA") state.keys.left = true;
     if (e.code === "ArrowRight" || e.code === "KeyD") state.keys.right = true;
     if (e.code === "Space" && state.running) {
       e.preventDefault();
       lockMeasurement();
+    }
+  });
+
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden && state.running) {
+      state.paused = true;
+      state.status = "PAUSED";
+      updateHUD();
     }
   });
 

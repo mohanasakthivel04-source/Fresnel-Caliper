@@ -33,11 +33,20 @@
           <p id="overlaySubtitle">
             Align the caliper jaws to match the lighthouse's glowing Fresnel ring diameter, then click or press <kbd>Space</kbd> to lock your measurement.
           </p>
+          <div id="loadingBox" class="loading-box">
+            <div class="loading-header">
+              <span id="loadingStatus">Calibrating Fresnel optics...</span>
+              <span id="loadingPercent">0%</span>
+            </div>
+            <div class="loading-track">
+              <div id="loadingBar" class="loading-bar"></div>
+            </div>
+          </div>
           <div id="finalStats" class="final-stats hidden">
             <div>Final Score: <strong id="finalScore">0</strong></div>
             <div>Best Precision: <strong id="bestPrecision">0%</strong></div>
           </div>
-          <button id="startBtn" type="button">START CALIBRATION</button>
+          <button id="startBtn" class="hidden" type="button">START GAME</button>
         </div>
       </div>
     </div>

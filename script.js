@@ -12,6 +12,10 @@
   const finalScoreEl = document.getElementById("finalScore");
   const bestPrecisionEl = document.getElementById("bestPrecision");
   const startBtn = document.getElementById("startBtn");
+  const loadingBox = document.getElementById("loadingBox");
+  const loadingBar = document.getElementById("loadingBar");
+  const loadingPercent = document.getElementById("loadingPercent");
+  const loadingStatus = document.getElementById("loadingStatus");
 
   // Fixed 16:9 logical resolution
   const LOGICAL_WIDTH = 1280;
@@ -362,7 +366,29 @@
 
   startBtn.addEventListener("click", startGame);
 
+  function runLoadingSequence() {
+    let progress = 0;
+    const stepMs = 30;
+    const timer = setInterval(() => {
+      progress = Math.min(100, progress + 2.5);
+      loadingBar.style.width = `${progress}%`;
+      loadingPercent.textContent = `${Math.round(progress)}%`;
+
+      if (progress >= 60 && progress < 100) {
+        loadingStatus.textContent = "Aligning coastal lighthouse beam...";
+      } else if (progress >= 100) {
+        clearInterval(timer);
+        loadingStatus.textContent = "Optics ready";
+        setTimeout(() => {
+          loadingBox.classList.add("hidden");
+          startBtn.classList.remove("hidden");
+        }, 220);
+      }
+    }, stepMs);
+  }
+
   resize();
   state.lastTime = performance.now();
   requestAnimationFrame(loop);
+  runLoadingSequence();
 })();

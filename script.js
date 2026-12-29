@@ -13,10 +13,21 @@
   const bestPrecisionEl = document.getElementById("bestPrecision");
   const startBtn = document.getElementById("startBtn");
 
+  // Fixed 16:9 logical resolution
+  const LOGICAL_WIDTH = 1280;
+  const LOGICAL_HEIGHT = 720;
+  const CALIPER_CX = 720;
+  const CALIPER_CY = 300;
+
+  const stars = Array.from({ length: 55 }, (_, i) => ({
+    x: ((i * 233) % 1240) + 20,
+    y: ((i * 137) % 340) + 18,
+    r: (i % 3) * 0.6 + 0.8,
+    phase: i * 0.7,
+  }));
+
   const state = {
     running: false,
-    width: 0,
-    height: 0,
     dpr: 1,
     score: 0,
     streak: 0,
@@ -25,6 +36,8 @@
     caliperRadius: 90,
     targetRadius: 110,
     targetPulse: 0,
+    waveTime: 0,
+    beamAngle: -0.18,
     feedbackText: "",
     feedbackAlpha: 0,
     feedbackColor: "#38bdf8",
@@ -34,17 +47,15 @@
 
   function resize() {
     state.dpr = Math.min(window.devicePixelRatio || 1, 2);
-    state.width = window.innerWidth;
-    state.height = window.innerHeight;
-    canvas.width = Math.floor(state.width * state.dpr);
-    canvas.height = Math.floor(state.height * state.dpr);
+    canvas.width = Math.floor(LOGICAL_WIDTH * state.dpr);
+    canvas.height = Math.floor(LOGICAL_HEIGHT * state.dpr);
     ctx.setTransform(state.dpr, 0, 0, state.dpr, 0, 0);
   }
 
   function spawnTarget() {
-    const maxR = Math.min(state.width, state.height) * 0.34;
-    const minR = 36;
-    state.targetRadius = minR + Math.random() * Math.max(40, maxR - minR);
+    const minR = 42;
+    const maxR = 190;
+    state.targetRadius = minR + Math.random() * (maxR - minR);
     state.targetPulse = 0;
   }
 
@@ -65,7 +76,7 @@
   function endGame() {
     state.running = false;
     overlayTitle.textContent = "CALIBRATION COMPLETE";
-    overlaySubtitle.textContent = "Your optical measurement session has ended.";
+    overlaySubtitle.textContent = "Your coastal lighthouse optics session has ended.";
     finalScoreEl.textContent = String(state.score);
     bestPrecisionEl.textContent = `${state.bestPrecision.toFixed(1)}%`;
     finalStats.classList.remove("hidden");
@@ -90,7 +101,7 @@
       state.bestPrecision = precision;
     }
 
-    if (errorRatio <= 0.03) {
+    if (errorRatio <= 0.035) {
       state.streak += 1;
       const points = 100 + state.streak * 25;
       state.score += points;
@@ -114,6 +125,9 @@
   }
 
   function update(dt) {
+    state.waveTime += dt;
+    state.beamAngle = Math.sin(state.waveTime * 0.55) * 0.22 - 0.06;
+
     if (!state.running) return;
 
     state.timeLeft = Math.max(0, state.timeLeft - dt);
@@ -123,14 +137,13 @@
       return;
     }
 
-    const adjustSpeed = 190;
+    const adjustSpeed = 220;
     if (state.keys.left) state.caliperRadius -= adjustSpeed * dt;
     if (state.keys.right) state.caliperRadius += adjustSpeed * dt;
 
-    const maxR = Math.min(state.width, state.height) * 0.42;
-    state.caliperRadius = Math.max(20, Math.min(maxR, state.caliperRadius));
-
+    state.caliperRadius = Math.max(24, Math.min(220, state.caliperRadius));
     state.targetPulse += dt * 3;
+
     if (state.feedbackAlpha > 0) {
       state.feedbackAlpha = Math.max(0, state.feedbackAlpha - dt * 1.4);
     }
@@ -138,85 +151,177 @@
     updateHUD();
   }
 
-  function draw() {
-    const { width, height } = state;
-    const cx = width / 2;
-    const cy = height / 2;
+  function drawCoastalScene() {
+    // Twilight sky gradient
+    const skyGrad = ctx.createLinearGradient(0, 0, 0, 490);
+    skyGrad.addColorStop(0, "#050b16");
+    skyGrad.addColorStop(0.55, "#0d1f38");
+    skyGrad.addColorStop(1, "#18334f");
+    ctx.fillStyle = skyGrad;
+    ctx.fillRect(0, 0, LOGICAL_WIDTH, 490);
 
-    ctx.clearRect(0, 0, width, height);
-
-    // Subtle optical grid
-    ctx.strokeStyle = "rgba(56, 189, 248, 0.06)";
-    ctx.lineWidth = 1;
-    const step = 48;
-    ctx.beginPath();
-    for (let x = cx % step; x < width; x += step) {
-      ctx.moveTo(x, 0);
-      ctx.lineTo(x, height);
-    }
-    for (let y = cy % step; y < height; y += step) {
-      ctx.moveTo(0, y);
-      ctx.lineTo(width, y);
-    }
-    ctx.stroke();
-
-    // Target Fresnel rings
-    const pulse = Math.sin(state.targetPulse) * 2;
-    const ringCount = 4;
-    for (let i = 0; i < ringCount; i++) {
-      const r = Math.max(4, state.targetRadius - i * 14 + pulse);
+    // Stars
+    for (const s of stars) {
+      const twinkle = 0.45 + 0.45 * Math.sin(state.waveTime * 1.8 + s.phase);
+      ctx.fillStyle = `rgba(226, 232, 240, ${twinkle.toFixed(2)})`;
       ctx.beginPath();
-      ctx.arc(cx, cy, r, 0, Math.PI * 2);
-      ctx.strokeStyle =
-        i === 0
-          ? "rgba(250, 204, 21, 0.9)"
-          : `rgba(250, 204, 21, ${0.35 - i * 0.08})`;
-      ctx.lineWidth = i === 0 ? 3 : 1.5;
+      ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Ocean
+    const seaGrad = ctx.createLinearGradient(0, 480, 0, LOGICAL_HEIGHT);
+    seaGrad.addColorStop(0, "#0b2239");
+    seaGrad.addColorStop(1, "#040d18");
+    ctx.fillStyle = seaGrad;
+    ctx.fillRect(0, 480, LOGICAL_WIDTH, LOGICAL_HEIGHT - 480);
+
+    // Animated ocean swells
+    for (let row = 0; row < 4; row++) {
+      const baseY = 505 + row * 48;
+      ctx.beginPath();
+      ctx.moveTo(0, baseY);
+      for (let x = 0; x <= LOGICAL_WIDTH; x += 32) {
+        const y = baseY + Math.sin(x * 0.012 + state.waveTime * (1.2 + row * 0.25) + row) * (4 + row * 1.5);
+        ctx.lineTo(x, y);
+      }
+      ctx.strokeStyle = `rgba(56, 189, 248, ${0.18 - row * 0.03})`;
+      ctx.lineWidth = 2;
       ctx.stroke();
     }
 
-    // Caliper jaws (left & right vertical brackets)
-    const jawXLeft = cx - state.caliperRadius;
-    const jawXRight = cx + state.caliperRadius;
-    const jawHeight = 76;
+    // Lighthouse beam from lantern room (235, 255)
+    const lanternX = 235;
+    const lanternY = 255;
+    ctx.save();
+    ctx.translate(lanternX, lanternY);
+    ctx.rotate(state.beamAngle);
+    const beamGrad = ctx.createLinearGradient(0, 0, 1050, 0);
+    beamGrad.addColorStop(0, "rgba(250, 204, 21, 0.34)");
+    beamGrad.addColorStop(0.55, "rgba(250, 204, 21, 0.1)");
+    beamGrad.addColorStop(1, "rgba(250, 204, 21, 0)");
+    ctx.fillStyle = beamGrad;
+    ctx.beginPath();
+    ctx.moveTo(0, -10);
+    ctx.lineTo(1050, -155);
+    ctx.lineTo(1050, 155);
+    ctx.lineTo(0, 10);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+
+    // Rocky coastal headland
+    ctx.fillStyle = "#0b1320";
+    ctx.beginPath();
+    ctx.moveTo(0, 520);
+    ctx.lineTo(110, 480);
+    ctx.lineTo(240, 468);
+    ctx.lineTo(355, 515);
+    ctx.lineTo(440, 620);
+    ctx.lineTo(480, LOGICAL_HEIGHT);
+    ctx.lineTo(0, LOGICAL_HEIGHT);
+    ctx.closePath();
+    ctx.fill();
+
+    // Lighthouse tower
+    ctx.fillStyle = "#e2e8f0";
+    ctx.beginPath();
+    ctx.moveTo(205, 472);
+    ctx.lineTo(216, 285);
+    ctx.lineTo(254, 285);
+    ctx.lineTo(265, 472);
+    ctx.closePath();
+    ctx.fill();
+
+    // Red/crimson lighthouse bands
+    ctx.fillStyle = "#dc2626";
+    ctx.beginPath();
+    ctx.moveTo(210, 405);
+    ctx.lineTo(213, 355);
+    ctx.lineTo(257, 355);
+    ctx.lineTo(260, 405);
+    ctx.closePath();
+    ctx.fill();
+
+    // Gallery deck
+    ctx.fillStyle = "#1e293b";
+    ctx.fillRect(208, 276, 54, 10);
+
+    // Lantern room
+    ctx.fillStyle = "rgba(250, 204, 21, 0.9)";
+    ctx.fillRect(220, 244, 30, 32);
+
+    // Lantern roof
+    ctx.fillStyle = "#0f172a";
+    ctx.beginPath();
+    ctx.moveTo(215, 244);
+    ctx.lineTo(235, 224);
+    ctx.lineTo(255, 244);
+    ctx.closePath();
+    ctx.fill();
+  }
+
+  function drawCaliperGameplay() {
+    // Target Fresnel rings
+    const pulse = Math.sin(state.targetPulse) * 2.5;
+    for (let i = 0; i < 4; i++) {
+      const r = Math.max(6, state.targetRadius - i * 16 + pulse);
+      ctx.beginPath();
+      ctx.arc(CALIPER_CX, CALIPER_CY, r, 0, Math.PI * 2);
+      ctx.strokeStyle =
+        i === 0
+          ? "rgba(250, 204, 21, 0.95)"
+          : `rgba(250, 204, 21, ${0.38 - i * 0.08})`;
+      ctx.lineWidth = i === 0 ? 3.5 : 1.5;
+      ctx.stroke();
+    }
+
+    // Caliper jaws
+    const jawLeft = CALIPER_CX - state.caliperRadius;
+    const jawRight = CALIPER_CX + state.caliperRadius;
+    const jawHeight = 84;
 
     ctx.strokeStyle = "#38bdf8";
-    ctx.lineWidth = 3;
+    ctx.lineWidth = 3.5;
     ctx.beginPath();
-    // Left jaw
-    ctx.moveTo(jawXLeft + 14, cy - jawHeight / 2);
-    ctx.lineTo(jawXLeft, cy - jawHeight / 2);
-    ctx.lineTo(jawXLeft, cy + jawHeight / 2);
-    ctx.lineTo(jawXLeft + 14, cy + jawHeight / 2);
-    // Right jaw
-    ctx.moveTo(jawXRight - 14, cy - jawHeight / 2);
-    ctx.lineTo(jawXRight, cy - jawHeight / 2);
-    ctx.lineTo(jawXRight, cy + jawHeight / 2);
-    ctx.lineTo(jawXRight - 14, cy + jawHeight / 2);
+    ctx.moveTo(jawLeft + 16, CALIPER_CY - jawHeight / 2);
+    ctx.lineTo(jawLeft, CALIPER_CY - jawHeight / 2);
+    ctx.lineTo(jawLeft, CALIPER_CY + jawHeight / 2);
+    ctx.lineTo(jawLeft + 16, CALIPER_CY + jawHeight / 2);
+
+    ctx.moveTo(jawRight - 16, CALIPER_CY - jawHeight / 2);
+    ctx.lineTo(jawRight, CALIPER_CY - jawHeight / 2);
+    ctx.lineTo(jawRight, CALIPER_CY + jawHeight / 2);
+    ctx.lineTo(jawRight - 16, CALIPER_CY + jawHeight / 2);
     ctx.stroke();
 
-    // Center axis & span readout
-    ctx.strokeStyle = "rgba(56, 189, 248, 0.25)";
-    ctx.lineWidth = 1;
+    // Measurement axis & readout
+    ctx.strokeStyle = "rgba(56, 189, 248, 0.35)";
+    ctx.lineWidth = 1.2;
     ctx.beginPath();
-    ctx.moveTo(jawXLeft, cy);
-    ctx.lineTo(jawXRight, cy);
+    ctx.moveTo(jawLeft, CALIPER_CY);
+    ctx.lineTo(jawRight, CALIPER_CY);
     ctx.stroke();
 
-    ctx.fillStyle = "rgba(241, 245, 249, 0.75)";
-    ctx.font = "600 13px system-ui, sans-serif";
+    ctx.fillStyle = "rgba(248, 250, 252, 0.85)";
+    ctx.font = "600 15px system-ui, sans-serif";
     ctx.textAlign = "center";
-    ctx.fillText(`Ø ${(state.caliperRadius * 2).toFixed(0)} px`, cx, cy + jawHeight / 2 + 24);
+    ctx.fillText(`Ø ${(state.caliperRadius * 2).toFixed(0)} px`, CALIPER_CX, CALIPER_CY + jawHeight / 2 + 26);
 
-    // Feedback text
     if (state.feedbackAlpha > 0) {
       ctx.save();
       ctx.globalAlpha = state.feedbackAlpha;
       ctx.fillStyle = state.feedbackColor;
-      ctx.font = "700 22px system-ui, sans-serif";
-      ctx.fillText(state.feedbackText, cx, cy - jawHeight / 2 - 28);
+      ctx.font = "700 24px system-ui, sans-serif";
+      ctx.fillText(state.feedbackText, CALIPER_CX, CALIPER_CY - jawHeight / 2 - 28);
       ctx.restore();
     }
+  }
+
+  function draw() {
+    ctx.clearRect(0, 0, LOGICAL_WIDTH, LOGICAL_HEIGHT);
+    drawCoastalScene();
+    drawCaliperGameplay();
   }
 
   function loop(now) {
@@ -227,7 +332,6 @@
     requestAnimationFrame(loop);
   }
 
-  // Input handlers
   window.addEventListener("resize", resize);
 
   window.addEventListener("keydown", (e) => {
@@ -246,10 +350,10 @@
 
   canvas.addEventListener("pointermove", (e) => {
     if (!state.running) return;
-    const cx = state.width / 2;
-    const dist = Math.abs(e.clientX - cx);
-    const maxR = Math.min(state.width, state.height) * 0.42;
-    state.caliperRadius = Math.max(20, Math.min(maxR, dist));
+    const rect = canvas.getBoundingClientRect();
+    const logicalX = ((e.clientX - rect.left) / rect.width) * LOGICAL_WIDTH;
+    const dist = Math.abs(logicalX - CALIPER_CX);
+    state.caliperRadius = Math.max(24, Math.min(220, dist));
   });
 
   canvas.addEventListener("pointerdown", () => {
@@ -258,7 +362,6 @@
 
   startBtn.addEventListener("click", startGame);
 
-  // Initialize
   resize();
   state.lastTime = performance.now();
   requestAnimationFrame(loop);

@@ -75,6 +75,8 @@
     feedbackAlpha: 0,
     feedbackColor: "#38bdf8",
     keys: { left: false, right: false },
+    pointerActive: false,
+    pointerTargetX: null,
     lastTime: 0,
   };
 
@@ -220,9 +222,20 @@
     if (state.keys.left) {
       explorer.vx = -explorer.speed;
       explorer.facing = -1;
+      state.pointerTargetX = null;
     } else if (state.keys.right) {
       explorer.vx = explorer.speed;
       explorer.facing = 1;
+      state.pointerTargetX = null;
+    } else if (state.pointerTargetX !== null) {
+      const dx = state.pointerTargetX - explorer.x;
+      if (Math.abs(dx) > 4) {
+        explorer.vx = Math.sign(dx) * explorer.speed;
+        explorer.facing = Math.sign(dx);
+      } else {
+        explorer.x = state.pointerTargetX;
+        state.pointerTargetX = null;
+      }
     }
     explorer.x = Math.max(explorer.minX, Math.min(explorer.maxX, explorer.x + explorer.vx * dt));
     if (Math.abs(explorer.vx) > 0) {
@@ -525,14 +538,19 @@
   window.addEventListener("keydown", (e) => {
     if ((e.code === "KeyP" || e.code === "Escape") && state.running) {
       state.paused = !state.paused;
+      if (state.paused) {
+        state.keys.left = false;
+        state.keys.right = false;
+        state.pointerActive = false;
+      }
       state.status = state.paused ? "PAUSED" : "CALIBRATING";
       updateHUD();
       return;
     }
-    if (state.paused) return;
+    if (!state.running || state.paused) return;
     if (e.code === "ArrowLeft" || e.code === "KeyA") state.keys.left = true;
     if (e.code === "ArrowRight" || e.code === "KeyD") state.keys.right = true;
-    if (e.code === "Space" && state.running) {
+    if (e.code === "Space") {
       e.preventDefault();
       lockMeasurement();
     }
@@ -541,6 +559,9 @@
   document.addEventListener("visibilitychange", () => {
     if (document.hidden && state.running) {
       state.paused = true;
+      state.keys.left = false;
+      state.keys.right = false;
+      state.pointerActive = false;
       state.status = "PAUSED";
       updateHUD();
     }
@@ -551,16 +572,41 @@
     if (e.code === "ArrowRight" || e.code === "KeyD") state.keys.right = false;
   });
 
-  canvas.addEventListener("pointermove", (e) => {
-    if (!state.running) return;
+  function getLogicalCoords(e) {
     const rect = canvas.getBoundingClientRect();
-    const logicalX = ((e.clientX - rect.left) / rect.width) * LOGICAL_WIDTH;
-    const dist = Math.abs(logicalX - CALIPER_CX);
+    return {
+      x: ((e.clientX - rect.left) / rect.width) * LOGICAL_WIDTH,
+      y: ((e.clientY - rect.top) / rect.height) * LOGICAL_HEIGHT,
+    };
+  }
+
+  canvas.addEventListener("pointermove", (e) => {
+    if (!state.running || state.paused) return;
+    const { x } = getLogicalCoords(e);
+    const dist = Math.abs(x - CALIPER_CX);
     state.caliperRadius = Math.max(24, Math.min(220, dist));
+    if (state.pointerActive) {
+      state.pointerTargetX = Math.max(explorer.minX, Math.min(explorer.maxX, x));
+    }
   });
 
-  canvas.addEventListener("pointerdown", () => {
-    if (state.running) lockMeasurement();
+  canvas.addEventListener("pointerdown", (e) => {
+    if (!state.running || state.paused) return;
+    state.pointerActive = true;
+    const { x, y } = getLogicalCoords(e);
+    if (x <= explorer.maxX + 30 && y >= 400) {
+      state.pointerTargetX = Math.max(explorer.minX, Math.min(explorer.maxX, x));
+    } else {
+      lockMeasurement();
+    }
+  });
+
+  window.addEventListener("pointerup", () => {
+    state.pointerActive = false;
+  });
+
+  window.addEventListener("pointercancel", () => {
+    state.pointerActive = false;
   });
 
   startBtn.addEventListener("click", startGame);

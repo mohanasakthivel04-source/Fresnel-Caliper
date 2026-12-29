@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Fresnel Caliper</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div id="app">
+    <canvas id="gameCanvas" aria-label="Fresnel Caliper Game Canvas"></canvas>
+
+    <header id="hud" class="hud">
+      <div class="hud-item">
+        <span class="hud-label">SCORE</span>
+        <span id="scoreValue" class="hud-value">0</span>
+      </div>
+      <div class="hud-item">
+        <span class="hud-label">STREAK</span>
+        <span id="streakValue" class="hud-value">0x</span>
+      </div>
+      <div class="hud-item">
+        <span class="hud-label">TIME</span>
+        <span id="timeValue" class="hud-value">60s</span>
+      </div>
+    </header>
+
+    <div id="overlay" class="overlay">
+      <div class="panel">
+        <h1 id="overlayTitle">FRESNEL CALIPER</h1>
+        <p id="overlaySubtitle">
+          Align the caliper jaws to match the glowing Fresnel ring diameter, then click or press <kbd>Space</kbd> to lock your measurement.
+        </p>
+        <div id="finalStats" class="final-stats hidden">
+          <div>Final Score: <strong id="finalScore">0</strong></div>
+          <div>Best Precision: <strong id="bestPrecision">0%</strong></div>
+        </div>
+        <button id="startBtn" type="button">START CALIBRATION</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="script.js"></script>
+</body>
+</html>

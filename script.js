@@ -35,6 +35,17 @@
     phase: i * 0.7,
   }));
 
+  const explorer = {
+    x: 150,
+    y: 472,
+    vx: 0,
+    speed: 170,
+    facing: 1,
+    walkCycle: 0,
+    minX: 44,
+    maxX: 390,
+  };
+
   const clouds = [
     { x: 180, y: 115, scale: 1.1, speed: 12 },
     { x: 560, y: 82, scale: 0.85, speed: 8.5 },
@@ -203,6 +214,22 @@
     if (state.keys.right) state.caliperRadius += adjustSpeed * dt;
 
     state.caliperRadius = Math.max(24, Math.min(220, state.caliperRadius));
+
+    // Explorer movement & animation (clamped inside playable coastal headland)
+    explorer.vx = 0;
+    if (state.keys.left) {
+      explorer.vx = -explorer.speed;
+      explorer.facing = -1;
+    } else if (state.keys.right) {
+      explorer.vx = explorer.speed;
+      explorer.facing = 1;
+    }
+    explorer.x = Math.max(explorer.minX, Math.min(explorer.maxX, explorer.x + explorer.vx * dt));
+    if (Math.abs(explorer.vx) > 0) {
+      explorer.walkCycle += dt * 10;
+    } else {
+      explorer.walkCycle = 0;
+    }
     state.targetPulse += dt * 3;
 
     if (state.feedbackAlpha > 0) {
@@ -423,9 +450,65 @@
     }
   }
 
+  function drawExplorer() {
+    const isWalking = Math.abs(explorer.vx) > 0;
+    const stride = isWalking ? Math.sin(explorer.walkCycle) : 0;
+    const bob = isWalking
+      ? Math.abs(Math.cos(explorer.walkCycle)) * 2.5
+      : Math.sin(state.envTime * 2.6) * 1.4;
+
+    ctx.save();
+    ctx.translate(explorer.x, explorer.y - bob);
+    ctx.scale(explorer.facing, 1);
+
+    // Backpack (behind torso)
+    ctx.fillStyle = "#b45309";
+    ctx.fillRect(-13, -34, 9, 17);
+    ctx.fillStyle = "#d97706";
+    ctx.fillRect(-12, -32, 7, 5);
+
+    // Legs
+    ctx.strokeStyle = "#1e293b";
+    ctx.lineWidth = 4;
+    ctx.lineCap = "round";
+    ctx.beginPath();
+    ctx.moveTo(-2, -16);
+    ctx.lineTo(-2 + stride * 7, 0);
+    ctx.moveTo(2, -16);
+    ctx.lineTo(2 - stride * 7, 0);
+    ctx.stroke();
+
+    // Coastal jacket / torso
+    ctx.fillStyle = "#0284c7";
+    ctx.fillRect(-6, -34, 12, 19);
+
+    // Arm
+    ctx.strokeStyle = "#38bdf8";
+    ctx.lineWidth = 3.5;
+    ctx.beginPath();
+    ctx.moveTo(0, -31);
+    ctx.lineTo(-stride * 6, -19);
+    ctx.stroke();
+
+    // Head
+    ctx.fillStyle = "#fde68a";
+    ctx.beginPath();
+    ctx.arc(0, -41, 6.5, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Explorer beanie/hat
+    ctx.fillStyle = "#facc15";
+    ctx.beginPath();
+    ctx.arc(0, -43, 6.8, Math.PI, 0);
+    ctx.fill();
+
+    ctx.restore();
+  }
+
   function draw() {
     ctx.clearRect(0, 0, LOGICAL_WIDTH, LOGICAL_HEIGHT);
     drawCoastalScene();
+    drawExplorer();
     drawCaliperGameplay();
   }
 

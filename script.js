@@ -487,11 +487,34 @@
     const halfW = targetPx / 2;
     const px = CALIPER_CX + state.prismSlideX;
     const py = CALIPER_CY;
+    const jawLeft = state.caliperLeftX;
+    const jawRight = state.caliperRightX;
+    const measuredMm = (jawRight - jawLeft) / PX_PER_MM;
+    const deltaMm = measuredMm - prism.targetMm;
+    const inSpec = Math.abs(deltaMm) <= prism.toleranceMm;
 
-    // Incoming prism part
+    // Alignment indicator lines from prism edges to caliper jaws
+    const alignColor = inSpec ? "rgba(52, 211, 153, 0.75)" : "rgba(250, 204, 21, 0.45)";
+    ctx.save();
+    ctx.setLineDash([4, 4]);
+    ctx.strokeStyle = alignColor;
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(px - halfW, py - 42);
+    ctx.lineTo(px - halfW, py + 58);
+    ctx.moveTo(px + halfW, py - 42);
+    ctx.lineTo(px + halfW, py + 58);
+    ctx.stroke();
+    ctx.restore();
+
+    // Colorful faceted prism part
     ctx.save();
     ctx.translate(px, py);
-    ctx.fillStyle = `${prism.color}26`;
+    const prismGrad = ctx.createLinearGradient(-halfW, -40, halfW, 40);
+    prismGrad.addColorStop(0, `${prism.color}88`);
+    prismGrad.addColorStop(0.5, `${prism.color}44`);
+    prismGrad.addColorStop(1, `${prism.color}aa`);
+    ctx.fillStyle = prismGrad;
     ctx.strokeStyle = prism.color;
     ctx.lineWidth = 2.5;
     ctx.beginPath();
@@ -512,10 +535,16 @@
     ctx.closePath();
     ctx.fill();
     ctx.stroke();
+
+    // Width label on prism
+    ctx.fillStyle = "#f8fafc";
+    ctx.font = "700 12px system-ui, sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillText(`${prism.targetMm.toFixed(1)} mm`, 0, 5);
     ctx.restore();
 
-    // Target part label & tolerance guide
-    ctx.fillStyle = "rgba(248, 250, 252, 0.92)";
+    // Target part header
+    ctx.fillStyle = "rgba(248, 250, 252, 0.95)";
     ctx.font = "700 15px system-ui, sans-serif";
     ctx.textAlign = "center";
     ctx.fillText(
@@ -524,41 +553,69 @@
       CALIPER_CY - 82
     );
 
-    // Vernier Caliper main scale beam
+    // Metallic Vernier Caliper main scale beam
     const beamY = CALIPER_CY + 58;
-    ctx.fillStyle = "rgba(15, 23, 42, 0.85)";
-    ctx.strokeStyle = "rgba(56, 189, 248, 0.45)";
+    const beamGrad = ctx.createLinearGradient(0, beamY - 12, 0, beamY + 12);
+    beamGrad.addColorStop(0, "#cbd5e1");
+    beamGrad.addColorStop(0.5, "#64748b");
+    beamGrad.addColorStop(1, "#94a3b8");
+    ctx.fillStyle = beamGrad;
+    ctx.strokeStyle = "#1e293b";
     ctx.lineWidth = 1.5;
-    ctx.fillRect(CALIPER_CX - 190, beamY - 10, 380, 20);
-    ctx.strokeRect(CALIPER_CX - 190, beamY - 10, 380, 20);
+    ctx.fillRect(CALIPER_CX - 195, beamY - 12, 390, 24);
+    ctx.strokeRect(CALIPER_CX - 195, beamY - 12, 390, 24);
 
-    // Vernier scale ticks
-    ctx.strokeStyle = "rgba(148, 163, 184, 0.55)";
-    ctx.lineWidth = 1;
+    // Detailed measurement scale markings (every 5 px = 2.5 mm, major every 20 px = 10 mm)
+    ctx.strokeStyle = "#0f172a";
+    ctx.fillStyle = "#0f172a";
+    ctx.font = "700 9px system-ui, sans-serif";
+    ctx.textAlign = "center";
     ctx.beginPath();
-    for (let tx = CALIPER_CX - 180; tx <= CALIPER_CX + 180; tx += 10) {
-      const h = (tx - CALIPER_CX) % 20 === 0 ? 9 : 5;
-      ctx.moveTo(tx, beamY - 10);
-      ctx.lineTo(tx, beamY - 10 + h);
+    for (let offset = -180; offset <= 180; offset += 5) {
+      const tx = CALIPER_CX + offset;
+      const isMajor = offset % 40 === 0;
+      const isMed = offset % 20 === 0;
+      const tickH = isMajor ? 11 : isMed ? 8 : 4;
+      ctx.moveTo(tx, beamY - 12);
+      ctx.lineTo(tx, beamY - 12 + tickH);
+      if (isMajor) {
+        ctx.fillText(String(Math.abs(offset / PX_PER_MM)), tx, beamY + 8);
+      }
     }
     ctx.stroke();
 
-    // Two adjustable Vernier Caliper jaws
-    const jawLeft = state.caliperLeftX;
-    const jawRight = state.caliperRightX;
-    const jawTop = CALIPER_CY - 52;
-    const jawBottom = beamY + 12;
+    // Metallic left & right caliper jaws
+    const jawTop = CALIPER_CY - 54;
+    const jawBottom = beamY + 14;
+    const jawGrad = ctx.createLinearGradient(0, jawTop, 0, jawBottom);
+    jawGrad.addColorStop(0, "#e2e8f0");
+    jawGrad.addColorStop(0.5, "#94a3b8");
+    jawGrad.addColorStop(1, "#475569");
 
-    ctx.strokeStyle = "#38bdf8";
-    ctx.lineWidth = 3.5;
+    ctx.fillStyle = jawGrad;
+    ctx.strokeStyle = inSpec ? "#34d399" : "#0f172a";
+    ctx.lineWidth = 2;
+
+    // Left metallic jaw
     ctx.beginPath();
-    ctx.moveTo(jawLeft + 12, jawTop);
-    ctx.lineTo(jawLeft, jawTop);
-    ctx.lineTo(jawLeft, jawBottom);
+    ctx.moveTo(jawLeft, jawTop);
+    ctx.lineTo(jawLeft + 10, jawTop + 12);
+    ctx.lineTo(jawLeft + 10, jawBottom);
+    ctx.lineTo(jawLeft - 6, jawBottom);
+    ctx.lineTo(jawLeft - 6, jawTop + 6);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
 
-    ctx.moveTo(jawRight - 12, jawTop);
-    ctx.lineTo(jawRight, jawTop);
-    ctx.lineTo(jawRight, jawBottom);
+    // Right metallic jaw
+    ctx.beginPath();
+    ctx.moveTo(jawRight, jawTop);
+    ctx.lineTo(jawRight - 10, jawTop + 12);
+    ctx.lineTo(jawRight - 10, jawBottom);
+    ctx.lineTo(jawRight + 6, jawBottom);
+    ctx.lineTo(jawRight + 6, jawTop + 6);
+    ctx.closePath();
+    ctx.fill();
     ctx.stroke();
 
     // Draggable node handles
@@ -567,7 +624,7 @@
       ["right", jawRight],
     ]) {
       const isSelected = state.activeNode === node;
-      ctx.fillStyle = isSelected ? "#facc15" : "#38bdf8";
+      ctx.fillStyle = isSelected ? "#facc15" : inSpec ? "#34d399" : "#38bdf8";
       ctx.beginPath();
       ctx.arc(nx, beamY, isSelected ? 9 : 7, 0, Math.PI * 2);
       ctx.fill();
@@ -576,16 +633,16 @@
       ctx.stroke();
     }
 
-    // Live Vernier measurement readout
-    const measuredMm = (jawRight - jawLeft) / PX_PER_MM;
-    const inSpec = Math.abs(measuredMm - prism.targetMm) <= prism.toleranceMm;
-    ctx.fillStyle = inSpec ? "#34d399" : "#f8fafc";
-    ctx.font = "700 15px system-ui, sans-serif";
-    ctx.fillText(
-      `Measured: ${measuredMm.toFixed(1)} mm  [Drag nodes or A/D • Space/Click to Sort]`,
-      CALIPER_CX,
-      beamY + 34
-    );
+    // Clear live measurement feedback
+    const liveHint = inSpec
+      ? `ALIGNED (${deltaMm >= 0 ? "+" : ""}${deltaMm.toFixed(1)} mm) — Click or Press Space to Sort`
+      : deltaMm < 0
+      ? `TOO NARROW by ${Math.abs(deltaMm).toFixed(1)} mm`
+      : `TOO WIDE by ${deltaMm.toFixed(1)} mm`;
+
+    ctx.fillStyle = inSpec ? "#34d399" : "#facc15";
+    ctx.font = "700 14px system-ui, sans-serif";
+    ctx.fillText(`Measured: ${measuredMm.toFixed(1)} mm  •  ${liveHint}`, CALIPER_CX, beamY + 36);
 
     if (state.feedbackAlpha > 0) {
       ctx.save();
